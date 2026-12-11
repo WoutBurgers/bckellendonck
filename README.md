@@ -1,7 +1,7 @@
 # BC Kellendonck – website en beheer
 
 Website van Bridgeclub Kellendonck (Kerk-Avezaath), met een eenvoudig beheergedeelte (`/beheer`) voor
-uitslagen, reglementen, statuten, de ledenlijst en afmeldingen.
+mededelingen, uitslagen, reglementen, statuten, de ledenlijst en afmeldingen.
 
 Voor de beheerder (zonder technische kennis): zie **[HANDLEIDING-BEHEER.md](HANDLEIDING-BEHEER.md)**.
 
@@ -17,6 +17,7 @@ Beide draaien in productie als **één service op Railway**.
 | Onderdeel | Hoe het werkt |
 | --- | --- |
 | Pdf's (uitslagen, reglement, statuten) | Geüpload via `/beheer`, opgeslagen in de opslag van de API, publiek via `/api/documents/<naam>` |
+| Mededelingen | Geschreven in `/beheer/mededelingen` (editor met opmaak, foto's en bestanden), publiek via `/api/mededelingen`; de editor wordt alleen in het beheer geladen |
 | Ledenlijst | Alleen via `GET /api/members` met een geldige sessie na het invullen van de toegangscode |
 | Afmeldingen | Opgeslagen door de API en zichtbaar in `/beheer/afmeldingen`; optioneel ook per e-mail naar de adressen die daar zijn ingevuld |
 | Speelschema | Afbeelding in `public/assets/images/` (nog niet via het beheer aan te passen) |
@@ -27,7 +28,7 @@ inlogcookies in alle browsers (ook Safari) en is er geen CORS of proxy nodig.
 
 ### Opslag
 
-Alle gegevens (pdf's, documentinformatie, ledenlijst, instellingen, afmeldingen) staan in één
+Alle gegevens (pdf's, documentinformatie, mededelingen, ledenlijst, instellingen, afmeldingen) staan in één
 **privé** opslagplek:
 
 - `STORAGE_DRIVER=s3` (aanbevolen): een S3-compatibele bucket, zoals een Railway Bucket,
@@ -40,6 +41,8 @@ Er is geen aparte database nodig. Opbouw van de opslag:
 ```
 documents/<document>/<uuid>.pdf     pdf's (unieke namen, nooit de bestandsnaam van de gebruiker)
 meta/documents.json                 welke versie per document gepubliceerd is (+ 5 vorige versies)
+meta/mededelingen.json              mededelingen (titel, opgeschoonde tekst, lijst met bijlagen)
+mededelingen/<id>/<uuid>.<ext>      foto's en bestanden bij mededelingen
 private/members/current.json        ledenlijst
 private/members/history/*.json     vorige versies (voor "terugzetten", max. 10)
 private/settings.json               hash van de toegangscode voor leden, e-mailadressen voor afmeldingen
@@ -143,6 +146,13 @@ sterk aan te raden.
 - Uploads: maximaal één bestand, grootte begrensd (`MAX_UPLOAD_MB`), inhoud gecontroleerd op een echte
   pdf (`%PDF-` … `%%EOF`). Opslag onder een nieuwe UUID; de oude versie blijft staan tot de nieuwe is
   opgeslagen en gecontroleerd. Bestandsnamen worden alleen getoond, nooit als pad gebruikt.
+- Mededelingen: de tekst wordt op de server door een **allowlist** gehaald (`sanitize-html`): alleen
+  dikgedrukt, schuin, onderstreept, doorgestreept, lijsten, links (http/https/mailto/tel, altijd met
+  `rel="noopener noreferrer"`), uitlijning en de vaste tekstgroottes en kleuren blijven over. Scripts,
+  event-handlers, iframes en andere stijlen verdwijnen. Bijlagen (max. 5, elk tot `MAX_UPLOAD_MB`) worden
+  op hun inhoud gecontroleerd: foto's (JPG, PNG, GIF, WebP) of PDF/Office/tekst met een passende
+  extensie. SVG en onbekende typen worden geweigerd; niet-foto's (behalve pdf) worden altijd als download
+  geleverd.
 - Ledenlijst: alleen de kolommen die de beheerder aanvinkt worden opgeslagen; mogelijk gevoelige kolommen
   (IBAN, geboortedatum, …) staan standaard uit en krijgen een waarschuwing. Alle tekst wordt opgeschoond
   en als platte tekst getoond. Het geüploade bestand zelf wordt niet bewaard.

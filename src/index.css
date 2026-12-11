@@ -98,3 +98,44 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Formatted announcement text (written in the beheer editor, cleaned by the server). */
+@layer components {
+  .rich-text {
+    overflow-wrap: break-word;
+  }
+  .rich-text > * + * {
+    margin-top: 0.85em;
+  }
+  .rich-text p:empty::after {
+    content: '\00a0';
+  }
+  .rich-text ul,
+  .rich-text ol {
+    padding-left: 1.5em;
+  }
+  .rich-text ul {
+    list-style: disc;
+  }
+  .rich-text ol {
+    list-style: decimal;
+  }
+  .rich-text li + li {
+    margin-top: 0.3em;
+  }
+  .rich-text li > p {
+    margin: 0;
+  }
+  .rich-text a {
+    @apply font-semibold text-navy-700 underline decoration-navy-200 decoration-2 underline-offset-4 hover:text-navy-900 hover:decoration-navy-600;
+  }
+  .rich-text span[style*='font-size'] {
+    line-height: 1.35;
+  }
+  .rich-text blockquote {
+    @apply border-l-4 border-cream-300 pl-4 italic;
+  }
+  .rich-text hr {
+    @apply border-cream-300;
+  }
+}

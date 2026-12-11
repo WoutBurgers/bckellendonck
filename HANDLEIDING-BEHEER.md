@@ -1,6 +1,6 @@
 # Handleiding beheer website BC Kellendonck
 
-Met het beheer kunt u zelf de uitslagen, het wedstrijdreglement, de statuten en de ledenlijst op de
+Met het beheer kunt u zelf mededelingen, de uitslagen, het wedstrijdreglement, de statuten en de ledenlijst op de
 website zetten. U hoeft daarvoor niets van computers of websites te weten.
 
 ## Inloggen
@@ -11,6 +11,28 @@ website zetten. U hoeft daarvoor niets van computers of websites te weten.
 3. Klaar? Klik rechtsboven op **Uitloggen**.
 
 Doet u een uur niets, dan wordt u vanzelf uitgelogd. Log dan gewoon opnieuw in.
+
+## Een mededeling plaatsen
+
+1. Kies op het overzicht **Mededelingen beheren** en daarna **Nieuwe mededeling schrijven**.
+2. Vul een **titel** in, bijvoorbeeld *Kerstdrive op 17 december*.
+3. Typ de **tekst** in het grote vak. U kunt de tekst opmaken met de knoppen erboven:
+   selecteer eerst de tekst (met de muis eroverheen slepen) en klik dan op een knop.
+   - **B** maakt tekst dikgedrukt, *I* schuin, U onderstreept.
+   - Bij **Grootte** kiest u kleinere of grotere letters.
+   - Bij **Kleur** klikt u op een gekleurd rondje. Het donkere rondje zet de kleur terug naar normaal.
+   - Met de lijst-knoppen maakt u een opsomming met bolletjes of nummers.
+   - Met de pijltjes-knoppen maakt u een stap ongedaan.
+4. Wilt u een **foto of bestand** (bijvoorbeeld een PDF of Word-bestand) toevoegen? Klik op
+   *Foto of bestand toevoegen* en kies het bestand. U kunt er maximaal 5 toevoegen. Foto's worden
+   onder de tekst getoond; andere bestanden kunnen bezoekers downloaden.
+5. Onderaan ziet u hoe de mededeling eruit komt te zien. Klik op **Mededeling plaatsen**.
+
+De mededeling staat dan meteen op de pagina *Mededelingen* van de website. De nieuwste staat bovenaan.
+
+Wilt u later iets veranderen? Klik bij de mededeling op **Bewerken**, pas de tekst of de bestanden aan
+en kies **Wijzigingen opslaan**. Met **Verwijderen** haalt u een mededeling van de website (dit kan niet
+ongedaan worden gemaakt).
 
 ## Een nieuwe uitslag plaatsen
 

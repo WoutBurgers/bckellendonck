@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowRight, CircleCheck, FileText, Inbox, TriangleAlert, Users } from 'lucide-react'
+import { ArrowRight, CircleCheck, FileText, Inbox, Megaphone, TriangleAlert, Users } from 'lucide-react'
 import { ButtonLink, Container } from '../../components/ui'
 import { formatDate } from '../../lib/format'
 import { useBeheer, type AdminDocument } from './useBeheer'
@@ -47,10 +47,24 @@ export default function Dashboard() {
     <Container className="py-10 sm:py-14">
       <h1 className="text-3xl font-semibold sm:text-4xl">Welkom bij het beheer van BC Kellendonck</h1>
       <p className="mt-3 max-w-2xl text-xl text-muted">
-        Hier kunt u de documenten van de website eenvoudig aanpassen. U hoeft hiervoor geen code te kennen.
+        Hier kunt u mededelingen plaatsen en de documenten van de website eenvoudig aanpassen. U hoeft hiervoor geen code te kennen.
       </p>
 
       <ul className="mt-10 grid gap-5 md:grid-cols-2">
+        <ManageCard icon={<Megaphone aria-hidden="true" className="size-6" />} title="Mededelingen" to="/beheer/mededelingen" action="Mededelingen beheren">
+          <p className="font-semibold text-navy-900">
+            {overview.mededelingen.count === 0
+              ? 'Nog geen mededelingen'
+              : `${overview.mededelingen.count} ${overview.mededelingen.count === 1 ? 'mededeling' : 'mededelingen'} op de website`}
+          </p>
+          {overview.mededelingen.latest && (
+            <p className="break-words text-muted">
+              Nieuwste: “{overview.mededelingen.latest.title}” ({formatDate(overview.mededelingen.latest.createdAt)})
+            </p>
+          )}
+          <p className="mt-2 text-base text-muted">Schrijf nieuws voor de leden, met opmaak, foto's en bestanden.</p>
+        </ManageCard>
+
         <ManageCard icon={<FileText aria-hidden="true" className="size-6" />} title="Uitslagen" to="/beheer/uitslagen" action="Uitslagen beheren">
           <ul className="space-y-2">
             {results.map((r) => (

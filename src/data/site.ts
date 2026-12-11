@@ -29,6 +29,7 @@ export interface NavItem {
 export const navItems: NavItem[] = [
   { to: '/', label: 'Home' },
   { to: '/over-ons', label: 'Over ons' },
+  { to: '/mededelingen', label: 'Mededelingen' },
   { to: '/speelschema', label: 'Speelschema' },
   { to: '/ledenlijst', label: 'Ledenlijst' },
   { to: '/uitslagen', label: 'Uitslagen' },

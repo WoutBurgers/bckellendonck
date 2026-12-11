@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction, CookieOptions } from 'express'
 import type { Config } from './config.ts'
+import { AnnouncementStore } from './lib/announcements.ts'
 import { ClubData } from './lib/clubData.ts'
 import { DocumentStore } from './lib/documents.ts'
 import { FailureLimiter, WindowLimiter } from './lib/rateLimit.ts'
@@ -15,6 +16,7 @@ export function createContext(config: Config, storage: Storage) {
     storage,
     docs: new DocumentStore(storage),
     club: new ClubData(storage),
+    mededelingen: new AnnouncementStore(storage, config.maxUploadBytes),
     sessions: new SessionStore({
       admin: { idle: config.adminSessionMs, max: config.adminSessionMaxMs },
       member: { idle: config.memberSessionMs, max: config.memberSessionMaxMs },

@@ -465,6 +465,121 @@ describe('BC Kellendonck API', () => {
     })
   })
 
+  describe('mededelingen', () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake image data')])
+    type Item = { id: string; title: string; html: string; attachments: { id: string; name: string; kind: string; url: string }[] }
+
+    function form(fields: Record<string, string>, files: [Buffer, string][] = []) {
+      const f = new FormData()
+      for (const [k, v] of Object.entries(fields)) f.append(k, v)
+      for (const [buf, name] of files) f.append('bestanden', new Blob([new Uint8Array(buf)]), name)
+      return f
+    }
+
+    async function loggedIn(ip: string) {
+      const admin = new Client(base, ip)
+      await admin.req('POST', '/api/admin/login', { json: { wachtwoord: ADMIN_PASSWORD } })
+      return admin
+    }
+
+    const publicList = async () => ((await (await fetch(`${base}/api/mededelingen`)).json()) as { items: Item[] }).items
+
+    it('only lets the admin post', async () => {
+      const visitor = new Client(base, '10.0.5.1')
+      assert.equal((await visitor.req('POST', '/api/admin/mededelingen', { form: form({ titel: 'x', inhoud: '<p>x</p>' }) })).status, 401)
+      const admin = await loggedIn('10.0.5.2')
+      assert.equal((await admin.req('POST', '/api/admin/mededelingen', { form: form({ titel: 'x', inhoud: '<p>x</p>' }), csrf: false })).status, 403)
+    })
+
+    it('keeps simple formatting and strips anything dangerous', async () => {
+      const admin = await loggedIn('10.0.5.3')
+      const html =
+        '<p style="text-align: center">Hallo <strong>vet</strong> <em>schuin</em> <u>onder</u> ' +
+        '<span style="color: #b23a32; font-size: 1.5em">groot rood</span> <span style="font-size: 99px; position: fixed">raar</span></p>' +
+        '<script>alert(1)</script><img src=x onerror="alert(1)"><p onclick="alert(1)">klik</p>' +
+        '<a href="javascript:alert(1)">slecht</a> <a href="https://www.nbb.nl">bond</a><iframe src="https://evil.example"></iframe><p></p><p>einde</p><p></p><p><br></p>'
+      const res = await admin.req('POST', '/api/admin/mededelingen', { form: form({ titel: '  Kerstdrive   2026 ', inhoud: html }) })
+      assert.equal(res.status, 201)
+      const { item } = (await res.json()) as { item: Item }
+      assert.equal(item.title, 'Kerstdrive 2026')
+      assert.match(item.html, /<p style="text-align:center">/)
+      assert.match(item.html, /<strong>vet<\/strong> <em>schuin<\/em> <u>onder<\/u>/)
+      assert.match(item.html, /<span style="color:#b23a32;font-size:1.5em">groot rood<\/span>/)
+      assert.match(item.html, /<a href="https:\/\/www.nbb.nl" target="_blank" rel="noopener noreferrer nofollow">bond<\/a>/)
+      for (const bad of ['script', 'onerror', 'onclick', 'javascript:', 'iframe', '<img', '99px', 'position']) {
+        assert.ok(!item.html.includes(bad), `"${bad}" should have been removed`)
+      }
+      assert.ok(item.html.endsWith('<p>einde</p>'), 'trailing empty lines are removed')
+      assert.match(item.html, /bond<\/a><p><\/p><p>einde/, 'empty lines in the middle are kept')
+      assert.ok((await publicList()).some((i) => i.id === item.id))
+    })
+
+    it('validates title, text and attachments', async () => {
+      const admin = await loggedIn('10.0.5.4')
+      const post = (f: FormData) => admin.req('POST', '/api/admin/mededelingen', { form: f })
+      assert.equal((await post(form({ titel: '', inhoud: '<p>tekst</p>' }))).status, 400)
+      assert.equal((await post(form({ titel: 'x'.repeat(151), inhoud: '<p>tekst</p>' }))).status, 400)
+      assert.equal((await post(form({ titel: 'Leeg', inhoud: '<p> </p><script>x</script>' }))).status, 400)
+      // SVG can contain scripts and a renamed file must really be what it claims to be.
+      const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>')
+      assert.equal((await post(form({ titel: 'SVG', inhoud: '<p>x</p>' }, [[svg, 'plaatje.svg']]))).status, 400)
+      assert.equal((await post(form({ titel: 'Nep', inhoud: '<p>x</p>' }, [[Buffer.from('not an image'), 'foto.jpg']]))).status, 400)
+      assert.equal((await post(form({ titel: 'Exe', inhoud: '<p>x</p>' }, [[Buffer.from('MZ...'), 'programma.exe']]))).status, 400)
+      const six = Array.from({ length: 6 }, (_, i) => [png, `foto${i}.png`] as [Buffer, string])
+      assert.equal((await post(form({ titel: 'Te veel', inhoud: '<p>x</p>' }, six))).status, 400)
+      assert.equal((await post(form({ titel: 'Te groot', inhoud: '<p>x</p>' }, [[Buffer.alloc(60 * 1024, 1), 'groot.txt']]))).status, 413)
+      // A bad file in a batch stores nothing at all.
+      const before = (await publicList()).length
+      assert.equal((await post(form({ titel: 'Half', inhoud: '<p>x</p>' }, [[png, 'goed.png'], [svg, 'fout.svg']]))).status, 400)
+      assert.equal((await publicList()).length, before)
+    })
+
+    it('stores photos and files, edits and deletes them, newest first', async () => {
+      const admin = await loggedIn('10.0.5.5')
+      const first = (await (await admin.req('POST', '/api/admin/mededelingen', { form: form({ titel: 'Eerste', inhoud: '<p>een</p>' }) })).json()) as { item: Item }
+      await new Promise((r) => setTimeout(r, 5))
+      const res = await admin.req('POST', '/api/admin/mededelingen', {
+        form: form({ titel: 'Met bijlagen', inhoud: '' }, [[png, 'foto één.png'], [pdf('programma'), 'programma.pdf']]),
+      })
+      assert.equal(res.status, 201)
+      const { item } = (await res.json()) as { item: Item }
+      assert.equal(item.html, '')
+      assert.deepEqual(item.attachments.map((a) => [a.name, a.kind]), [['foto één.png', 'image'], ['programma.pdf', 'file']])
+
+      const list = await publicList()
+      assert.equal(list[0].id, item.id)
+      assert.equal(list[1].id, first.item.id)
+
+      const image = await fetch(base + item.attachments[0].url)
+      assert.equal(image.status, 200)
+      assert.equal(image.headers.get('content-type'), 'image/png')
+      assert.match(image.headers.get('content-disposition') ?? '', /^inline; .*filename\*=UTF-8''foto%20%C3%A9%C3%A9n\.png/)
+      assert.deepEqual(Buffer.from(await image.arrayBuffer()), png)
+      const download = await fetch(`${base}${item.attachments[1].url}?download=1`)
+      assert.match(download.headers.get('content-disposition') ?? '', /^attachment;/)
+      assert.equal((await fetch(`${base}/api/mededelingen/${item.id}/bestanden/onbekend`)).status, 404)
+
+      // Edit: keep the PDF, drop the photo, add a text file.
+      const edited = await admin.req('PUT', `/api/admin/mededelingen/${item.id}`, {
+        form: form({ titel: 'Aangepast', inhoud: '<p>nieuw</p>', behouden: JSON.stringify([item.attachments[1].id]) }, [[Buffer.from('Hallo'), 'lees mij.txt']]),
+      })
+      assert.equal(edited.status, 200)
+      const after = ((await edited.json()) as { item: Item }).item
+      assert.equal(after.title, 'Aangepast')
+      assert.deepEqual(after.attachments.map((a) => a.name), ['programma.pdf', 'lees mij.txt'])
+      assert.equal((await fetch(base + item.attachments[0].url)).status, 404)
+      assert.equal((await publicList())[0].id, item.id, 'editing keeps the original position')
+
+      assert.equal((await admin.req('PUT', '/api/admin/mededelingen/bestaat-niet', { form: form({ titel: 'x', inhoud: '<p>x</p>' }) })).status, 404)
+
+      assert.equal((await admin.req('DELETE', `/api/admin/mededelingen/${item.id}`)).status, 200)
+      assert.equal((await fetch(base + after.attachments[0].url)).status, 404)
+      assert.ok(!(await publicList()).some((i) => i.id === item.id))
+      const left = await storage.list(`mededelingen/${item.id}/`)
+      assert.deepEqual(left, [], 'files are removed from storage')
+    })
+  })
+
   it('keeps documents, members and the PIN after a restart', async () => {
     server.close()
     const restarted = await startServer(config, await createStorage(config.storage))

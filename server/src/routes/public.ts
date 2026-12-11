@@ -1,5 +1,7 @@
 import { pipeline } from 'node:stream/promises'
-import { Router } from 'express'
+import type { Readable } from 'node:stream'
+import { Router, type Response } from 'express'
+import { publicAnnouncement } from '../lib/announcements.ts'
 import { DOCUMENTS, findDocument } from '../lib/documents.ts'
 import { cleanCell } from '../lib/memberFile.ts'
 import type { Context } from '../context.ts'
@@ -24,6 +26,26 @@ async function notifyAfmelding(ctx: Context, namen: string, bericht: string) {
     if (!r.ok) console.error(`Afmelding-e-mail mislukt (status ${r.status})`)
   } catch {
     console.error('Afmelding-e-mail mislukt (netwerkfout)')
+  }
+}
+
+/** Content-Disposition with a safe ASCII fallback plus the original (possibly accented) name. */
+function contentDisposition(type: 'inline' | 'attachment', name: string) {
+  const ascii = name.normalize('NFKD').replace(/[^ -~]/g, '').replace(/["\\]/g, '') || 'bestand'
+  return `${type}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`
+}
+
+/** Streams a stored file in small chunks instead of loading it into memory. */
+async function sendStream(body: Readable, res: Response) {
+  try {
+    await pipeline(body, res)
+  } catch (err) {
+    // A visitor closing the tab mid-download is normal; anything else is worth a log line.
+    if ((err as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') {
+      console.error('Fout bij versturen bestand:', (err as Error).message)
+    }
+    if (!res.headersSent) res.status(500).json({ error: 'Het bestand kon niet worden geladen.' })
+    else res.destroy()
   }
 }
 
@@ -81,17 +103,33 @@ export function publicRoutes(ctx: Context) {
       return res.end()
     }
 
-    // Stream in small chunks instead of loading the whole PDF into memory.
-    try {
-      await pipeline(file.body, res)
-    } catch (err) {
-      // A visitor closing the tab mid-download is normal; anything else is worth a log line.
-      if ((err as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') {
-        console.error('Fout bij versturen document:', (err as Error).message)
-      }
-      if (!res.headersSent) res.status(500).json({ error: 'Het document kon niet worden geladen.' })
-      else res.destroy()
+    await sendStream(file.body, res)
+  })
+
+  router.get('/mededelingen', async (_req, res) => {
+    const items = await ctx.mededelingen.list()
+    res.set('Cache-Control', 'no-cache')
+    res.json({ items: items.map(publicAnnouncement) })
+  })
+
+  router.get('/mededelingen/:id/bestanden/:fileId', async (req, res) => {
+    const file = await ctx.mededelingen.readAttachment(req.params.id, req.params.fileId)
+    if (!file) return res.status(404).json({ error: 'Dit bestand is niet (meer) beschikbaar.' })
+    const { attachment } = file
+    // Photos and PDFs open in the browser; other files are always downloaded, never rendered.
+    const inline = (attachment.kind === 'image' || attachment.mime === 'application/pdf') && req.query.download !== '1'
+    res.set({
+      'Content-Type': attachment.mime,
+      'Content-Disposition': contentDisposition(inline ? 'inline' : 'attachment', attachment.name),
+      'Content-Length': String(file.size),
+      // Every upload gets a new id, so the content behind a URL never changes.
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    })
+    if (req.method === 'HEAD') {
+      file.body.destroy()
+      return res.end()
     }
+    await sendStream(file.body, res)
   })
 
   router.post('/afmeldingen', async (req, res) => {

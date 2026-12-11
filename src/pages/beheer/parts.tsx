@@ -18,19 +18,25 @@ interface FilePickerProps {
   hint: ReactNode
   onFile: (file: File) => void
   disabled?: boolean
+  /** Allow choosing several files at once; onFile is then called for each. */
+  multiple?: boolean
 }
 
 /** Large click-or-drop area around a native file input (keyboard accessible). */
-export function FilePicker({ accept, label, hint, onFile, disabled }: FilePickerProps) {
+export function FilePicker({ accept, label, hint, onFile, disabled, multiple }: FilePickerProps) {
   const id = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
 
+  function take(files: FileList | null | undefined) {
+    const list = [...(files ?? [])]
+    for (const file of multiple ? list : list.slice(0, 1)) onFile(file)
+  }
+
   function onDrop(e: DragEvent) {
     e.preventDefault()
     setDragging(false)
-    const file = e.dataTransfer.files[0]
-    if (file && !disabled) onFile(file)
+    if (!disabled) take(e.dataTransfer.files)
   }
 
   return (
@@ -40,12 +46,12 @@ export function FilePicker({ accept, label, hint, onFile, disabled }: FilePicker
         id={id}
         type="file"
         accept={accept}
+        multiple={multiple}
         disabled={disabled}
         className="peer sr-only"
         aria-describedby={`${id}-hint`}
         onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) onFile(file)
+          take(e.target.files)
           e.target.value = ''
         }}
       />

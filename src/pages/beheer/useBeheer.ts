@@ -20,6 +20,7 @@ export interface Overview {
     pinUpdatedAt: string | null
   }
   afmeldingen: { count: number; latest: string | null; emails: string[]; emailConfigured: boolean }
+  mededelingen: { count: number; latest: { title: string; createdAt: string } | null }
   limits: { maxUploadMb: number; maxMembersFileMb: number }
 }
 

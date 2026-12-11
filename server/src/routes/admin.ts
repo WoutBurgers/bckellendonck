@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import multer from 'multer'
 import { randomUUID } from 'node:crypto'
+import { MAX_ATTACHMENTS, MAX_TITLE, publicAnnouncement, type NewFile } from '../lib/announcements.ts'
 import { DOCUMENTS, UploadError, findDocument, validatePdf } from '../lib/documents.ts'
 import {
   MemberFileError,
@@ -31,7 +32,7 @@ export function adminRoutes(ctx: Context) {
 
   /** Accepts a single file field "bestand" kept in memory, with a hard size cap. */
   function singleFile(maxBytes: number) {
-    const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxBytes, files: 1, fields: 5 } }).single('bestand')
+    const upload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8', limits: { fileSize: maxBytes, files: 1, fields: 5 } }).single('bestand')
     return (req: Request, res: Response, next: NextFunction) =>
       upload(req, res, (err: unknown) => {
         if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
@@ -41,6 +42,32 @@ export function adminRoutes(ctx: Context) {
         if (!req.file) return res.status(400).json({ error: 'Kies eerst een bestand.' })
         next()
       })
+  }
+
+  /** Accepts up to MAX_ATTACHMENTS files in the field "bestanden" plus text fields (announcements). */
+  function announcementForm() {
+    const maxBytes = ctx.config.maxUploadBytes
+    const upload = multer({
+      storage: multer.memoryStorage(),
+      // Browsers send filenames as UTF-8; the default (latin1) would garble names like "één.jpg".
+      defParamCharset: 'utf8',
+      limits: { fileSize: maxBytes, files: MAX_ATTACHMENTS, fields: 10, fieldSize: 200_000 },
+    }).array('bestanden', MAX_ATTACHMENTS)
+    return (req: Request, res: Response, next: NextFunction) =>
+      upload(req, res, (err: unknown) => {
+        if (err instanceof multer.MulterError) {
+          if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: `Een bestand is te groot. Het maximum is ${Math.round(maxBytes / 1024 / 1024)} MB per bestand.` })
+          if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return res.status(400).json({ error: `U kunt maximaal ${MAX_ATTACHMENTS} bestanden toevoegen.` })
+          if (err.code === 'LIMIT_FIELD_VALUE') return res.status(413).json({ error: 'De tekst is te lang.' })
+        }
+        if (err) return res.status(400).json({ error: 'De mededeling kon niet worden ontvangen. Probeer het opnieuw.' })
+        next()
+      })
+  }
+
+  function uploadedFiles(req: Request): NewFile[] {
+    const files = Array.isArray(req.files) ? req.files : []
+    return files.map((f) => ({ buffer: f.buffer, originalName: f.originalname }))
   }
 
   // ---- Login ----
@@ -83,12 +110,13 @@ export function adminRoutes(ctx: Context) {
   })
 
   router.get('/overview', async (_req, res) => {
-    const [index, members, history, settings, afmeldingen] = await Promise.all([
+    const [index, members, history, settings, afmeldingen, mededelingen] = await Promise.all([
       ctx.docs.index(),
       ctx.club.members(),
       ctx.club.memberHistory(),
       ctx.club.settings(),
       ctx.club.afmeldingen(100),
+      ctx.mededelingen.list(),
     ])
     res.json({
       documents: DOCUMENTS.map((doc) => {
@@ -124,6 +152,7 @@ export function adminRoutes(ctx: Context) {
         emails: settings.afmeldenEmails ?? ctx.config.resend?.to ?? [],
         emailConfigured: Boolean(ctx.config.resend),
       },
+      mededelingen: { count: mededelingen.length, latest: mededelingen[0] ? { title: mededelingen[0].title, createdAt: mededelingen[0].createdAt } : null },
       limits: { maxUploadMb: Math.round(ctx.config.maxUploadBytes / 1024 / 1024), maxMembersFileMb: Math.round(ctx.config.maxMembersFileBytes / 1024 / 1024) },
       expiresAt: res.locals.sessionExpiresAt,
     })
@@ -259,6 +288,47 @@ export function adminRoutes(ctx: Context) {
     await ctx.club.setMembersPinHash(await hashSecret(pin))
     // Everyone who knew the old code has to enter the new one.
     ctx.sessions.destroyAll('member')
+    res.json({ ok: true })
+  })
+
+  // ---- Announcements ----
+
+  router.get('/mededelingen', async (_req, res) => {
+    const items = await ctx.mededelingen.list()
+    res.json({ items: items.map(publicAnnouncement), maxAttachments: MAX_ATTACHMENTS, maxTitle: MAX_TITLE })
+  })
+
+  router.post('/mededelingen', announcementForm(), async (req, res) => {
+    try {
+      const item = await ctx.mededelingen.create({ title: req.body?.titel, html: req.body?.inhoud }, uploadedFiles(req))
+      res.status(201).json({ ok: true, item: publicAnnouncement(item) })
+    } catch (err) {
+      if (err instanceof UploadError) return res.status(err.status).json({ error: err.message })
+      throw err
+    }
+  })
+
+  router.put('/mededelingen/:id', announcementForm(), async (req, res) => {
+    let keep: unknown
+    try {
+      keep = JSON.parse(String(req.body?.behouden ?? '[]'))
+    } catch {
+      keep = null
+    }
+    if (!Array.isArray(keep) || !keep.every((k) => typeof k === 'string')) return res.status(400).json({ error: 'Ongeldige aanvraag.' })
+    try {
+      const item = await ctx.mededelingen.update(String(req.params.id), { title: req.body?.titel, html: req.body?.inhoud }, keep as string[], uploadedFiles(req))
+      if (!item) return res.status(404).json({ error: 'Deze mededeling bestaat niet meer.' })
+      res.json({ ok: true, item: publicAnnouncement(item) })
+    } catch (err) {
+      if (err instanceof UploadError) return res.status(err.status).json({ error: err.message })
+      throw err
+    }
+  })
+
+  router.delete('/mededelingen/:id', async (req, res) => {
+    const ok = await ctx.mededelingen.delete(String(req.params.id))
+    if (!ok) return res.status(404).json({ error: 'Deze mededeling bestaat niet meer.' })
     res.json({ ok: true })
   })
 

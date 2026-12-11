@@ -6,7 +6,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Container, Notice, SectionHeading } from '../components/ui'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { useDocuments } from '../hooks/useDocuments'
-import { bestuur, liefEnLeed, technischeCommissie } from '../data/contacts'
+import { bestuur, liefEnLeed, roleIcons, technischeCommissie } from '../data/contacts'
 import { statuten, wedstrijdreglement } from '../data/documents'
 import { telHref } from '../lib/format'
 
@@ -76,9 +76,9 @@ export default function Informatie() {
             intro="De Technische Commissie verzorgt de indeling van de speelavonden. Wijzigingen in het klaarzetten of opruimen geef je aan hen door."
           />
           <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {technischeCommissie.map((c, i) => (
+            {technischeCommissie.map((c) => (
               <li key={c.name}>
-                <ContactCard contact={c} suit={(['spade', 'heart', 'diamond'] as const)[i]} />
+                <ContactCard contact={c} />
               </li>
             ))}
           </ul>
@@ -87,12 +87,12 @@ export default function Informatie() {
         <section aria-labelledby="lief-en-leed">
           <div className="grid items-center overflow-hidden rounded-xl border border-cream-300 bg-white sm:grid-cols-[12rem_1fr]">
             <img
-              src="/assets/images/lief-en-leed.jpg"
-              alt="Illustratie van een bos bloemen met een pleister en de tekst Lief & Leed"
-              width={362}
-              height={362}
+              src={roleIcons.liefEnLeed.src}
+              alt=""
+              width={144}
+              height={144}
               loading="lazy"
-              className="mx-auto h-auto w-40 sm:w-full"
+              className="mx-auto mt-8 size-32 sm:my-8 sm:size-36"
             />
             <div className="p-6 pt-2 sm:p-8">
               <h2 id="lief-en-leed" className="text-3xl font-semibold">
